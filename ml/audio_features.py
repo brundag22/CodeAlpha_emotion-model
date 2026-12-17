@@ -189,12 +189,12 @@ def _pad_to_min(audio: np.ndarray) -> np.ndarray:
 
 def preprocess_audio(audio: np.ndarray, sr: int) -> np.ndarray:
     """Full canonical pipeline: mono -> 16 kHz -> DC -> trim -> peak -> pad."""
-    audio = np.asarray(audio, dtype=np.float32).reshape(-1)
+    audio = np.asarray(audio, dtype=np.float32)
     if audio.size == 0:
         raise ValueError("Audio contains no samples")
     if not np.all(np.isfinite(audio)):
         audio = np.nan_to_num(audio, nan=0.0, posinf=0.0, neginf=0.0)
-    audio = _to_mono(audio) if audio.ndim > 1 else audio
+    audio = _to_mono(audio) if audio.ndim > 1 else audio.reshape(-1)
     audio = _resample_to_target(audio, sr)
     audio = _remove_dc(audio)
     audio = _trim_silence(audio)

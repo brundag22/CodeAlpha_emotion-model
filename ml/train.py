@@ -58,6 +58,7 @@ ARTIFACTS_DIR = _ROOT / "ml" / "artifacts"
 RANDOM_STATE = 42
 MAX_CV_SPLITS = 5
 VARIANTS_PER_CLIP = 2
+N_JOBS = -1
 ACOUSTIC_METRICS = [
     "energy_rms",
     "pitch_brightness_hz",
@@ -95,7 +96,7 @@ def build_models() -> dict[str, Pipeline]:
         "xgboost": pipeline(XGBClassifier(
             n_estimators=250, max_depth=6, learning_rate=0.08,
             subsample=0.85, colsample_bytree=0.85, eval_metric="mlogloss",
-            n_jobs=-1, random_state=RANDOM_STATE, verbosity=0)),
+            n_jobs=N_JOBS, random_state=RANDOM_STATE, verbosity=0)),
     }
 
 

@@ -39,6 +39,10 @@ def _wav_upload(path: Path, name: str | None = None):
     return {"file": (name or path.name, path.read_bytes(), "audio/wav")}
 
 
+def _batch_upload(path: Path, name: str | None = None):
+    return ("files", (name or path.name, path.read_bytes(), "audio/wav"))
+
+
 # ------------------------------------------------------------------ health
 def test_health_reports_service_and_model(client):
     response = client.get("/api/health")
@@ -164,8 +168,8 @@ def test_metrics_lists_all_four_models(client):
 # ------------------------------------------------------------------ batch
 @requires_model
 def test_batch_predict_mixed_files(client):
-    bad = {"file": ("broken.txt", b"not a wav", "audio/wav")}
-    good = _wav_upload(SAMPLE_HAPPY)
+    good = _batch_upload(SAMPLE_HAPPY)
+    bad = ("files", ("broken.txt", b"not a wav", "audio/wav"))
     response = client.post("/api/batch-predict", files=[good, bad])
     assert response.status_code == 200, response.text
     payload = response.json()

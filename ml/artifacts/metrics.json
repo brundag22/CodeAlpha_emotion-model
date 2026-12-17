@@ -43,7 +43,7 @@
         0.7778,
         0.4803
       ],
-      "fit_seconds": 132.3,
+      "fit_seconds": 4.8,
       "test_accuracy": 0.9333,
       "test_macro_f1": 0.9328,
       "test_macro_precision": 0.9335,
@@ -117,7 +117,7 @@
         0.7487,
         0.4747
       ],
-      "fit_seconds": 48.5,
+      "fit_seconds": 2.2,
       "test_accuracy": 0.8833,
       "test_macro_f1": 0.8845,
       "test_macro_precision": 0.891,
@@ -191,7 +191,7 @@
         0.4825,
         0.4815
       ],
-      "fit_seconds": 120.9,
+      "fit_seconds": 3.8,
       "test_accuracy": 0.5833,
       "test_macro_f1": 0.5852,
       "test_macro_precision": 0.5923,
@@ -256,33 +256,33 @@
       ]
     },
     "xgboost": {
-      "cv_macro_f1_mean": 0.5679,
-      "cv_macro_f1_std": 0.0754,
+      "cv_macro_f1_mean": 0.5643,
+      "cv_macro_f1_std": 0.0761,
       "cv_folds": [
-        0.5302,
-        0.6667,
-        0.599,
-        0.5992,
+        0.5473,
+        0.6825,
+        0.5686,
+        0.579,
         0.4441
       ],
-      "fit_seconds": 430.1,
-      "test_accuracy": 0.8083,
-      "test_macro_f1": 0.8048,
-      "test_macro_precision": 0.8052,
-      "test_macro_recall": 0.8083,
+      "fit_seconds": 19.0,
+      "test_accuracy": 0.8,
+      "test_macro_f1": 0.7937,
+      "test_macro_precision": 0.7948,
+      "test_macro_recall": 0.8,
       "test_per_class_f1": {
-        "angry": 0.8182,
+        "angry": 0.8444,
         "fearful": 1.0,
-        "happy": 0.4211,
+        "happy": 0.3889,
         "neutral": 0.9756,
-        "sad": 0.9474,
-        "surprised": 0.6667
+        "sad": 0.9189,
+        "surprised": 0.6341
       },
       "test_confusion_matrix": [
         [
-          18,
+          19,
           0,
-          1,
+          0,
           1,
           0,
           0
@@ -298,10 +298,10 @@
         [
           6,
           0,
-          8,
+          7,
           0,
           0,
-          6
+          7
         ],
         [
           0,
@@ -316,8 +316,8 @@
           0,
           2,
           0,
-          18,
-          0
+          17,
+          1
         ],
         [
           0,
@@ -330,9 +330,9 @@
       ]
     }
   },
-  "training_seconds": 388.3,
+  "training_seconds": 48.3,
   "hardware": {
-    "cpu_count": 4,
-    "workers": 4
+    "cpu_count": 6,
+    "workers": 1
   }
 }
