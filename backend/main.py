@@ -447,3 +447,29 @@ def get_sample(filename: str) -> FileResponse:
         raise HTTPException(status_code=404, detail="Sample not found")
     return FileResponse(target, media_type="audio/wav",
                         filename=target.name)
+
+
+# -------------------------------------------------------- optional web serving
+# In development Vite serves the React app. In a single-container deployment,
+# the root Dockerfile copies the production build to frontend/dist and this
+# fallback serves it from the same origin as the API. API routes above remain
+# unchanged and take precedence over this catch-all route.
+FRONTEND_DIST = _ROOT / "frontend" / "dist"
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def serve_frontend(path: str) -> FileResponse:
+    """Serve the built SPA, or its index for client-side routes."""
+    if path == "api" or path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="API route not found")
+    index = FRONTEND_DIST / "index.html"
+    if not index.is_file():
+        raise HTTPException(status_code=404, detail="Frontend build not found")
+
+    requested = (FRONTEND_DIST / path).resolve()
+    root = FRONTEND_DIST.resolve()
+    if requested != root and root not in requested.parents:
+        raise HTTPException(status_code=404, detail="Frontend asset not found")
+    if requested.is_file():
+        return FileResponse(requested)
+    return FileResponse(index)

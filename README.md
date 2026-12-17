@@ -105,6 +105,21 @@ curl -F "files=@data/samples/sample_happy.wav" \
 
 `/api/predict` returns the predicted emotion, normalized class probabilities, confidence percentage, duration, waveform envelope, 32×40 normalized Mel spectrogram, five acoustic metrics, and three corpus-relative explanation items. Uploads are limited to 15 MB and must be RIFF/WAVE files.
 
+## Deploy frontend and backend together
+
+GitHub Pages is suitable for the compiled React frontend only. It does not execute Python, FastAPI, or other server-side languages, so it cannot host the `/api/*` backend. Do not point the production frontend at a GitHub Pages URL unless the API is hosted separately.
+
+This repository now includes a root [`Dockerfile`](./Dockerfile) that builds the frontend and runs FastAPI in one container. The backend serves `frontend/dist` from the same origin when that build is present, so the browser can use relative `/api/*` requests without CORS configuration. The optional [`render.yaml`](./render.yaml) configures the same container for Render, and the container also works on Railway, Fly.io, or any Docker-capable host.
+
+To build and run it locally:
+
+```bash
+docker build -t voicesense-emotion-model .
+docker run --rm -p 8000:8000 voicesense-emotion-model
+```
+
+Open <http://localhost:8000>. The API health check is at <http://localhost:8000/api/health>. For Render, create a new Blueprint from this repository; Render will read `render.yaml`, build the root Dockerfile, and use `/api/health` as the health check.
+
 ## Testing and production build
 
 Run the Python suite:
@@ -121,7 +136,7 @@ cd frontend
 npm run build
 ```
 
-For a production deployment, serve the generated `frontend/dist` directory from a static server and run Uvicorn behind a reverse proxy. Restrict CORS and bind addresses to your deployment environment rather than exposing the development defaults publicly.
+For a split production deployment, serve the generated `frontend/dist` directory from a static server and run Uvicorn behind a reverse proxy. For the combined deployment described above, use the root Dockerfile instead. Restrict CORS and bind addresses to your deployment environment rather than exposing the development defaults publicly.
 
 ## Important limitations
 
