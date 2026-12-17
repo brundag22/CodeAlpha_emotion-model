@@ -1,0 +1,165 @@
+{
+  "metrics": [
+    "energy_rms",
+    "pitch_brightness_hz",
+    "speaking_activity_zcr",
+    "spectral_flatness",
+    "spectral_bandwidth_hz"
+  ],
+  "overall": {
+    "energy_rms": {
+      "mean": 0.367951,
+      "std": 0.049557
+    },
+    "pitch_brightness_hz": {
+      "mean": 2766.916451,
+      "std": 613.759079
+    },
+    "speaking_activity_zcr": {
+      "mean": 0.063575,
+      "std": 0.021857
+    },
+    "spectral_flatness": {
+      "mean": 0.098222,
+      "std": 0.083035
+    },
+    "spectral_bandwidth_hz": {
+      "mean": 2463.763773,
+      "std": 187.395838
+    }
+  },
+  "per_emotion": {
+    "angry": {
+      "energy_rms": {
+        "mean": 0.410611,
+        "std": 0.045047
+      },
+      "pitch_brightness_hz": {
+        "mean": 2135.922545,
+        "std": 185.741943
+      },
+      "speaking_activity_zcr": {
+        "mean": 0.052296,
+        "std": 0.0193
+      },
+      "spectral_flatness": {
+        "mean": 0.029399,
+        "std": 0.013937
+      },
+      "spectral_bandwidth_hz": {
+        "mean": 2347.850511,
+        "std": 189.292147
+      }
+    },
+    "fearful": {
+      "energy_rms": {
+        "mean": 0.329453,
+        "std": 0.038885
+      },
+      "pitch_brightness_hz": {
+        "mean": 3758.188701,
+        "std": 219.214578
+      },
+      "speaking_activity_zcr": {
+        "mean": 0.078054,
+        "std": 0.022367
+      },
+      "spectral_flatness": {
+        "mean": 0.23532,
+        "std": 0.074092
+      },
+      "spectral_bandwidth_hz": {
+        "mean": 2545.557771,
+        "std": 44.474786
+      }
+    },
+    "happy": {
+      "energy_rms": {
+        "mean": 0.377964,
+        "std": 0.039004
+      },
+      "pitch_brightness_hz": {
+        "mean": 2575.873546,
+        "std": 268.501714
+      },
+      "speaking_activity_zcr": {
+        "mean": 0.058223,
+        "std": 0.021659
+      },
+      "spectral_flatness": {
+        "mean": 0.060062,
+        "std": 0.028013
+      },
+      "spectral_bandwidth_hz": {
+        "mean": 2494.333194,
+        "std": 176.201302
+      }
+    },
+    "neutral": {
+      "energy_rms": {
+        "mean": 0.376958,
+        "std": 0.04723
+      },
+      "pitch_brightness_hz": {
+        "mean": 2130.203591,
+        "std": 212.898274
+      },
+      "speaking_activity_zcr": {
+        "mean": 0.066967,
+        "std": 0.020238
+      },
+      "spectral_flatness": {
+        "mean": 0.038414,
+        "std": 0.020765
+      },
+      "spectral_bandwidth_hz": {
+        "mean": 2259.0383,
+        "std": 189.536509
+      }
+    },
+    "sad": {
+      "energy_rms": {
+        "mean": 0.338825,
+        "std": 0.036
+      },
+      "pitch_brightness_hz": {
+        "mean": 3048.619415,
+        "std": 256.748837
+      },
+      "speaking_activity_zcr": {
+        "mean": 0.064685,
+        "std": 0.017051
+      },
+      "spectral_flatness": {
+        "mean": 0.134963,
+        "std": 0.053185
+      },
+      "spectral_bandwidth_hz": {
+        "mean": 2561.763234,
+        "std": 100.986464
+      }
+    },
+    "surprised": {
+      "energy_rms": {
+        "mean": 0.373897,
+        "std": 0.042183
+      },
+      "pitch_brightness_hz": {
+        "mean": 2952.690906,
+        "std": 240.34138
+      },
+      "speaking_activity_zcr": {
+        "mean": 0.061226,
+        "std": 0.020987
+      },
+      "spectral_flatness": {
+        "mean": 0.091177,
+        "std": 0.040936
+      },
+      "spectral_bandwidth_hz": {
+        "mean": 2574.039626,
+        "std": 104.817057
+      }
+    }
+  }
+}
