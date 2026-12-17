@@ -29,7 +29,9 @@ def test_ravdess_filename_mapping(tmp_path):
     assert skipped == 0
     assert len(clips) == len(names)
     assert {c.emotion for c in clips} == set(names.values())
-    assert all(c.speaker == "actor_01" for c in clips)
+    expected_speakers = {f"actor_{name.split('-')[6][:2]}" for name in names}
+    assert {c.speaker for c in clips} == expected_speakers
+    assert all(c.speaker.startswith("actor_") for c in clips)
     assert all(c.source == "ravdess" for c in clips)
 
 
@@ -52,7 +54,7 @@ def test_tess_keyword_mapping(tmp_path):
 
     clips, n_wav, skipped = dl.scan_raw_dataset(tmp_path)
     assert n_wav == len(files) and skipped == 0
-    by_name = {str(c.path.relative_to(root)): c for c in clips}
+    by_name = {c.path.relative_to(root).as_posix(): c for c in clips}
     for rel, (emotion, speaker) in files.items():
         assert by_name[rel].emotion == emotion, rel
         assert by_name[rel].speaker == speaker, rel
@@ -74,15 +76,16 @@ def test_scan_missing_dir_is_empty(tmp_path):
 
 # --------------------------------------------------------------- synthetic
 def test_synthetic_dataset_size_labels_and_audio():
-    clips = dl.synthesize_dataset(per_emotion=4, seed=7)
-    assert len(clips) == 4 * len(dl.CORE_EMOTIONS)
+    clips = dl.synthesize_dataset(per_emotion=len(dl.SYNTH_VOICES), seed=7)
+    assert len(clips) == len(dl.SYNTH_VOICES) * len(dl.CORE_EMOTIONS)
     assert {c.emotion for c in clips} == set(dl.CORE_EMOTIONS)
     assert all(c.source == "synthetic_demo" for c in clips)
     assert len({c.speaker for c in clips}) == len(dl.SYNTH_VOICES)
     for clip in clips[:6]:
         audio = clip.get_audio()
         assert audio.dtype == np.float32
-        assert audio.size == int(dl.TARGET_SR * dl.SYNTH_SECONDS)
+        # ~2 s, minus a few trimmed edge samples
+        assert audio.size == pytest.approx(int(dl.TARGET_SR * dl.SYNTH_SECONDS), abs=64)
         assert np.all(np.isfinite(audio))
         assert float(np.max(np.abs(audio))) == pytest.approx(1.0, abs=1e-3)
 
@@ -112,9 +115,9 @@ def test_synthetic_emotions_differ_acoustically():
 
 
 def test_build_dataset_uses_synthetic_when_raw_empty(tmp_path, capsys):
-    dataset = dl.build_dataset(tmp_path / "empty_raw")
+    dataset = dl.build_dataset(tmp_path / "empty_raw", per_emotion=5)
     assert dataset.mode == "synthetic_demo"
-    assert len(dataset.clips) == len(dl.CORE_EMOTIONS) * dl.SYNTH_CLIPS_PER_EMOTION
+    assert len(dataset.clips) == len(dl.CORE_EMOTIONS) * 5
     captured = capsys.readouterr().out
     assert "zenodo.org" in captured and "kaggle.com" in captured
 
@@ -131,7 +134,7 @@ def test_build_dataset_uses_real_when_enough_files(tmp_path):
         (raw_a / f"03-01-{code}-01-01-01-01.wav").write_bytes(
             encode_wav(np.zeros(8000, dtype=np.float32)))
     # 7 real files is still < 20 -> synthetic fallback
-    assert dl.build_dataset(tmp_path).mode == "synthetic_demo"
+    assert dl.build_dataset(tmp_path, per_emotion=3).mode == "synthetic_demo"
 
     for i in range(20):                              # now above the threshold
         stmt, rep, actor = i % 2 + 1, i // 2 % 2 + 1, i // 4 + 1

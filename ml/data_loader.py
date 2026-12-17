@@ -239,14 +239,26 @@ VOWEL_FORMANTS = [
     (450.0, 1600.0, 2700.0),
 ]
 
+WAVETABLE_LEN = 4096
+
 
 def _smooth_noise(n: int, cutoff_hz: float, rng: np.random.Generator,
                   sr: int = TARGET_SR) -> np.ndarray:
-    """Gaussian noise low-passed in the frequency domain, peak-normalised."""
-    spectrum = np.fft.rfft(rng.standard_normal(n))
-    freqs = np.fft.rfftfreq(n, d=1.0 / sr)
-    spectrum *= np.exp(-((freqs / max(cutoff_hz, 1e-3)) ** 2))
-    out = np.fft.irfft(spectrum, n=n)
+    """Peak-normalised band-limited noise.
+
+    Wideband requests (>= sr/4) return plain white noise; slow modulations
+    are built by linearly interpolating low-rate noise, which is far cheaper
+    than an FFT low-pass and just as smooth for jitter/contour use.
+    """
+    if cutoff_hz >= sr * 0.125:      # >= 2 kHz: white noise is close enough
+        out = rng.standard_normal(n)
+    else:
+        rate = float(min(sr, max(8.0, 4.0 * cutoff_hz)))
+        n_low = int(max(8, round(n * rate / sr)))
+        low = rng.standard_normal(n_low)
+        time = np.arange(n) / sr
+        time_low = np.arange(n_low) / rate
+        out = np.interp(time, time_low, low)
     peak = float(np.max(np.abs(out)))
     return out / peak if peak > 1e-12 else out
 
@@ -299,12 +311,24 @@ def synthesize_clip(emotion: str, voice: dict, rng: np.random.Generator,
     phase = 2.0 * np.pi * np.cumsum(f0) / TARGET_SR
 
     # --- harmonic glottal source with emotion-dependent spectral tilt ----
+    # Rendered once into a band-limited wavetable (via one small irfft), then
+    # read back through the instantaneous phase: O(N) per clip instead of
+    # O(harmonics * N) sine evaluations.
     max_harmonics = int(min(64, (0.45 * TARGET_SR) / float(np.max(f0))))
-    h = np.arange(1, max_harmonics + 1, dtype=np.float64)[:, None]
-    harmonic_phase = rng.uniform(0.0, 2.0 * np.pi, max_harmonics)[:, None]
-    source = np.sin(h * phase[None, :] + harmonic_phase) / (h ** prosody["tilt"])
-    source = source.sum(axis=0)
-    source /= float(np.max(np.abs(source))) + 1e-12
+    max_harmonics = max(max_harmonics, 4)
+    harmonic_phase = rng.uniform(0.0, 2.0 * np.pi, max_harmonics)
+    spectrum = np.zeros(WAVETABLE_LEN // 2 + 1, dtype=np.complex128)
+    harmonics = np.arange(1, max_harmonics + 1)
+    spectrum[1:max_harmonics + 1] = (
+        np.exp(1j * harmonic_phase) / (harmonics ** prosody["tilt"]))
+    table = np.fft.irfft(spectrum, n=WAVETABLE_LEN)
+    table /= float(np.max(np.abs(table))) + 1e-12
+
+    position = (phase / (2.0 * np.pi)) % 1.0 * WAVETABLE_LEN
+    i0 = position.astype(np.intp)
+    frac = position - i0
+    i1 = (i0 + 1) % WAVETABLE_LEN
+    source = table[i0] * (1.0 - frac) + table[i1] * frac
 
     # --- formants: per-clip vowel x vocal-tract scale x emotion ----------
     vowel = VOWEL_FORMANTS[int(rng.integers(0, len(VOWEL_FORMANTS)))]
@@ -347,7 +371,8 @@ def synthesize_dataset(per_emotion: int = SYNTH_CLIPS_PER_EMOTION,
     return clips
 
 
-def build_dataset(raw_dir: Path | None = None) -> Dataset:
+def build_dataset(raw_dir: Path | None = None,
+                  per_emotion: int = SYNTH_CLIPS_PER_EMOTION) -> Dataset:
     """Load real clips when available, otherwise print help and synthesise."""
     root = Path(raw_dir) if raw_dir else RAW_DIR
     clips, n_wav, skipped = scan_raw_dataset(root)
@@ -358,7 +383,7 @@ def build_dataset(raw_dir: Path | None = None) -> Dataset:
         if skipped:
             print(f"[data] skipped {skipped} .wav file(s) with no known emotion label")
         print(DOWNLOAD_INSTRUCTIONS)
-        clips = synthesize_dataset()
+        clips = synthesize_dataset(per_emotion=per_emotion)
         mode = "synthetic_demo"
         n_wav = 0
 
