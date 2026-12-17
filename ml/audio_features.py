@@ -13,6 +13,7 @@ Pure numpy + scipy audio pipeline (no librosa / soundfile / ffmpeg):
 from __future__ import annotations
 
 import struct
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -247,8 +248,13 @@ def _frame_signal(audio: np.ndarray, frame_len: int, hop: int) -> np.ndarray:
     return np.ascontiguousarray(frames)
 
 
+@lru_cache(maxsize=8)
 def _mel_filterbank(sr: int, n_fft: int, n_mels: int) -> np.ndarray:
-    """Triangular Mel filterbank matrix of shape (n_mels, n_fft//2 + 1)."""
+    """Triangular Mel filterbank matrix of shape (n_mels, n_fft//2 + 1).
+
+    Cached because it depends only on (sr, n_fft, n_mels); callers must not
+    mutate the returned array.
+    """
     n_bins = n_fft // 2 + 1
     freqs = np.fft.rfftfreq(n_fft, d=1.0 / sr)
     mel_lo = 2595.0 * np.log10(1.0 + N_MEL_MIN_HZ / 700.0)
@@ -315,19 +321,26 @@ def _frame_stats(mag: np.ndarray, power: np.ndarray,
     }
 
 
+@lru_cache(maxsize=4)
+def _chroma_projection(sr: int, n_fft: int) -> tuple[np.ndarray, np.ndarray]:
+    """Cached (mask, one-hot projection) mapping FFT bins -> 12 pitch classes."""
+    freqs = np.fft.rfftfreq(n_fft, d=1.0 / sr)
+    mask = freqs > CHROMA_MIN_HZ
+    sel = freqs[mask]
+    projection = np.zeros((sel.size, N_CHROMA), dtype=np.float64)
+    if sel.size:
+        pitch_classes = np.rint(12.0 * np.log2(sel / 440.0)).astype(int) % N_CHROMA
+        projection[np.arange(sel.size), pitch_classes] = 1.0
+    return mask, projection
+
+
 def _chroma_frames(mag: np.ndarray, freqs: np.ndarray) -> np.ndarray:
     """12-bin chroma per frame, using only bins above 60 Hz."""
-    mask = freqs > CHROMA_MIN_HZ
-    sel_freqs = freqs[mask]
-    sel_mag = mag[:, mask]
-    chroma = np.zeros((mag.shape[0], N_CHROMA), dtype=np.float64)
-    if sel_mag.shape[1] == 0:
-        return chroma
-    pitch_classes = np.rint(12.0 * np.log2(sel_freqs / 440.0)).astype(int) % N_CHROMA
-    rows = np.repeat(np.arange(mag.shape[0]), sel_mag.shape[1])
-    cols = np.tile(pitch_classes, mag.shape[0])
-    np.add.at(chroma, (rows, cols), sel_mag.ravel().astype(np.float64))
-    return chroma
+    mask, projection = _chroma_projection(TARGET_SR, N_FFT)
+    selected = mag[:, mask]
+    if selected.shape[1] == 0:
+        return np.zeros((mag.shape[0], N_CHROMA), dtype=np.float64)
+    return selected.astype(np.float64) @ projection
 
 
 def _mel_spectrogram(mag: np.ndarray, sr: int) -> np.ndarray:
