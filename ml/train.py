@@ -10,9 +10,11 @@ Pipeline:
   7. persist artifacts: best_model.joblib, label_encoder.joblib, metrics.json,
      feature_stats.json
 
-The 5 folds x 4 models cross-validation fits and the 4 final refits are
-independent, so they run in a loky process pool (coarse tasks, shared worker
-pool) to keep wall-clock time low on small CPUs.
+The fits run sequentially in-process with each classifier using every core
+(n_jobs=-1). A loky process pool over the 20 fold fits was measured on the
+test laptop (2 cores/4 threads, 4 GB RAM) and was NOT faster: worker startup
+plus memory pressure cancelled the overlap (CV 256 s parallel vs 146 s
+sequential), so the simple path is also the fastest one on this hardware.
 
 Run with:  py ml/train.py
 """
@@ -34,7 +36,7 @@ for _p in (str(_ROOT), str(_ROOT / "ml")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from joblib import Parallel, delayed, dump, parallel_backend
+from joblib import dump
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.exceptions import ConvergenceWarning
@@ -56,7 +58,6 @@ ARTIFACTS_DIR = _ROOT / "ml" / "artifacts"
 RANDOM_STATE = 42
 MAX_CV_SPLITS = 5
 VARIANTS_PER_CLIP = 2
-N_JOBS = max(1, min(4, os.cpu_count() or 1))
 ACOUSTIC_METRICS = [
     "energy_rms",
     "pitch_brightness_hz",
@@ -148,20 +149,7 @@ def _fit_predict(model: Pipeline, x_train, y_train, x_eval):
     return model.predict(x_eval)
 
 
-# ------------------------------------------- parallel worker task functions
-def _cap_nested_jobs(model: Pipeline, n_jobs: int) -> Pipeline:
-    """Stop inner classifiers from oversubscribing the loky pool.
-
-    RandomForest/XGBoost default to n_jobs=-1 (use every CPU); inside 4
-    worker processes that is 16 threads fighting over 4 logical cores.
-    The pool already provides the parallelism, so each worker gets an
-    explicit thread budget instead.
-    """
-    if "clf__n_jobs" in model.get_params():
-        model.set_params(clf__n_jobs=n_jobs)
-    return model
-
-
+# ------------------------------------------------------ fold/refit helpers
 def _cv_fit_task(model_name: str, fold_no: int, tr_pos: np.ndarray,
                  va_pos: np.ndarray, x_base, y_base, x_variants, y_variants,
                  variant_source: np.ndarray, train_idx: np.ndarray) -> tuple:
@@ -172,7 +160,7 @@ def _cv_fit_task(model_name: str, fold_no: int, tr_pos: np.ndarray,
     y_tr = np.concatenate([y_base[tr_pos], y_variants[variant_mask]])
     x_va, y_va = x_base[va_pos], y_base[va_pos]
 
-    model = _cap_nested_jobs(build_models()[model_name], 1)
+    model = build_models()[model_name]
     started = time.perf_counter()
     pred = _fit_predict(model, x_tr, y_tr, x_va)
     elapsed = time.perf_counter() - started
@@ -183,7 +171,7 @@ def _cv_fit_task(model_name: str, fold_no: int, tr_pos: np.ndarray,
 def _final_fit_task(model_name: str, x_train, y_train, x_test, y_test,
                     classes: list[str]) -> tuple:
     """Refit one model on the full training set and score the test set."""
-    model = _cap_nested_jobs(build_models()[model_name], 2)
+    model = build_models()[model_name]
     started = time.perf_counter()
     pred = _fit_predict(model, x_train, y_train, x_test)
     elapsed = time.perf_counter() - started
@@ -316,7 +304,7 @@ def main() -> int:
     x_test = x_all[test_idx]
     y_test = y_all[test_idx]
 
-    # 5. cross-validation: all (fold, model) fits in one worker pool --------
+    # 5. cross-validation: every (fold, model) fit, all cores per fit -------
     t0 = time.perf_counter()
     groups = np.array([c.speaker for c in train_clips])
     cv, cv_note = select_cv(y_train_base, groups)
@@ -331,12 +319,11 @@ def main() -> int:
              for fold_no, (tr_pos, va_pos) in enumerate(splits, start=1)
              for model_name in model_names]
 
-    with parallel_backend("loky", n_jobs=N_JOBS):
-        cv_results = Parallel()(
-            delayed(_cv_fit_task)(model_name, fold_no, tr_pos, va_pos,
-                                  x_train_base, y_train_base, x_variants,
-                                  y_variants, variant_source, train_idx)
-            for fold_no, model_name, tr_pos, va_pos in tasks)
+    cv_results = [
+        _cv_fit_task(model_name, fold_no, tr_pos, va_pos,
+                     x_train_base, y_train_base, x_variants,
+                     y_variants, variant_source, train_idx)
+        for fold_no, model_name, tr_pos, va_pos in tasks]
 
     cv_scores: dict[str, list[float]] = {name: [] for name in model_names}
     cv_times: dict[str, float] = {name: 0.0 for name in model_names}
@@ -367,7 +354,7 @@ def main() -> int:
           f"(macro-F1 {np.mean(cv_scores[winner]):.4f} "
           f"+/- {np.std(cv_scores[winner]):.4f})")
     print(f"  CV took {time.perf_counter() - t0:.1f}s "
-          f"({N_JOBS} workers, fit time per model: "
+          f"(in-process, fit time per model: "
           + ", ".join(f"{k}={v:.0f}s" for k, v in cv_times.items()) + ")")
 
     # 6. refit on the full training set, score the held-out test set --------
@@ -379,12 +366,9 @@ def main() -> int:
     fitted: dict[str, Pipeline] = {}
     refit_times: dict[str, float] = {}
     if test_idx.size:
-        with parallel_backend("loky", n_jobs=N_JOBS):
-            final_results = Parallel()(
-                delayed(_final_fit_task)(name, x_train_full, y_train_full,
-                                         x_test, y_test, classes)
-                for name in model_names)
-        for name, model, metrics, elapsed in final_results:
+        for name in model_names:
+            _, model, metrics, elapsed = _final_fit_task(
+                name, x_train_full, y_train_full, x_test, y_test, classes)
             fitted[name] = model
             refit_times[name] = elapsed
             per_model[name] = {**cv_summary[name], **{
@@ -419,7 +403,7 @@ def main() -> int:
         },
         "models": per_model,
         "training_seconds": round(time.perf_counter() - started, 1),
-        "hardware": {"cpu_count": os.cpu_count(), "workers": N_JOBS},
+        "hardware": {"cpu_count": os.cpu_count(), "workers": 1},
     }
     (ARTIFACTS_DIR / "metrics.json").write_text(
         json.dumps(metrics_payload, indent=2), encoding="utf-8")
