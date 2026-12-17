@@ -1,0 +1,14 @@
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+frontend/node_modules/
+frontend/dist/
+.env
+.env.local
+.vscode/
+Thumbs.db
+.DS_Store
+data/raw/*
+!data/raw/.gitkeep
